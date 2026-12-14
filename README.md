@@ -1,16 +1,16 @@
 # 🥐 Bakery Shop Management System (BSMS)
 
-A modern, responsive, and robust **Bakery Shop Management System** built with PHP and MySQL, fully configured for seamless cloud deployment on **Render** using Docker and **Aiven Cloud MySQL** with SSL encryption.
+A modern, responsive, and robust **Bakery Shop Management System** built with PHP and **Cloudflare D1 (SQLite)**, fully configured for seamless cloud deployment on **Render** using Docker.
 
 ---
 
 ## 🚀 Cloud Deployment Features
 
-- **PHP 8.2 + Apache Docker Environment**: Pre-configured with `mysqli`, `pdo_mysql`, `gd`, `zip`, `rewrite`, and `headers`.
-- **Aiven Cloud MySQL SSL Enforcement**: Built-in `MYSQLI_CLIENT_SSL` and custom 5-digit port support (`require_secure_transport=ON`).
+- **PHP 8.2 + Apache Docker Environment**: Pre-configured with `curl`, `gd`, `zip`, `rewrite`, and `headers`.
+- **Cloudflare D1 Serverless Database**: Direct HTTPS REST API integration via `DBConnection.php` (`D1Connection` / `D1Result`).
 - **Render Reverse Proxy & Port 10000 Fixes**: Apache configured with `UseCanonicalName Off`, `UseCanonicalPhysicalPort Off`, dynamic `$PORT` binding, and direct routing preventing internal port leak loops.
-- **1-Click Web Database Setup Tool (`/db_setup.php`)**: Visual installer with real-time health check, SSL cipher status, automated table parsing, and admin user verification.
-- **PHP 8.x Compatibility**: Safe property initialization, safe object checks (`mysqli_result`), and parameterized connection methods.
+- **1-Click Web Database Setup Tool (`/db_setup.php`)**: Visual installer with real-time Cloudflare D1 health check, foreign keys status, automated table verification, and admin user verification.
+- **PHP 8.x Compatibility**: Safe property initialization and parameterized D1 query wrappers.
 
 ---
 
@@ -35,28 +35,23 @@ After deploying to Render, visit the built-in database setup tool at:
 ```
 https://<your-render-app-url>.onrender.com/db_setup.php
 ```
-- Real-time connection ping & SSL cipher validation.
-- Click **"1-Click Import DB"** to import `database/bsms_db.sql` automatically with foreign key checks managed.
+- Real-time Cloudflare D1 connection ping & foreign key validation.
+- Click **"1-Click Import DB"** to import `database/bsms_d1.sql` automatically.
 - Verify table rows and click **"Open Application Login"** to start using the system immediately.
 
 ---
 
-## ⚙️ Environment Variables (Render & Cloud MySQL)
+## ⚙️ Environment Variables (Render & Cloudflare D1)
 
 Configure the following environment variables in your Render Web Service dashboard under the **Environment** tab:
 
 | Variable | Description | Example Value |
 | :--- | :--- | :--- |
-| `DB_SERVER` | Aiven MySQL Service URI / Host | `mysql-xxxxx-project.aivencloud.com` |
-| `DB_PORT` | Custom MySQL Port | `26284` |
-| `DB_USERNAME` | MySQL Username | `avnadmin` |
-| `DB_PASSWORD` | MySQL User Password | `AVNS_xxxxxxxxxxxx` |
-| `DB_NAME` | MySQL Database Name | `defaultdb` |
-| `DB_SSL` | Enforce SSL for Aiven Cloud | `true` |
+| `CF_ACCOUNT_ID` | Cloudflare Account ID | `f10a32d24b82986f64eeda5774e74ea3` |
+| `CF_D1_DATABASE_ID` | Cloudflare D1 Database UUID | `fcd9e36c-c77e-4430-9bcd-9fdf8e2a3b70` |
+| `CF_API_TOKEN` | Cloudflare API Token (D1 Edit permission) | `cfut_xxxxxxxxxxxxxxxxxxxx` |
 | `PORT` | Container Listen Port (Render dynamic) | `10000` |
-
-> *Alternative*: You can also set a single `DATABASE_URL` / `MYSQL_URL` string:  
-> `mysql://avnadmin:password@mysql-xxxxx.aivencloud.com:26284/defaultdb?ssl-mode=REQUIRED`
+| `BASE_URL` | Optional Base URL | `https://your-app.onrender.com` |
 
 ---
 

@@ -19,9 +19,9 @@
                     <div class="h-100 overflow-auto border rounded-1 border-dark">
                         <ul class="list-group">
                             <?php 
-                            $cat_qry = ($conn && $conn instanceof mysqli) ? @$conn->query("SELECT * FROM `category_list` where delete_flag = 0 order by `name` asc") : false;
+                            $cat_qry = ($conn && $conn instanceof D1Connection) ? @$conn->query("SELECT * FROM `category_list` where delete_flag = 0 order by `name` asc") : false;
                             $cat_count = 0;
-                            if ($cat_qry && $cat_qry instanceof mysqli_result):
+                            if ($cat_qry && $cat_qry instanceof D1Result):
                                 $cat_count = $cat_qry->num_rows;
                                 while($row = $cat_qry->fetch_assoc()):
                             ?>

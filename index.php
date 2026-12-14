@@ -6,7 +6,7 @@ if(!isset($_SESSION['user_id'])){
 }
 require_once('DBConnection.php');
 if (!$conn || !$db->is_connected()) {
-    echo "<!DOCTYPE html><html><head><title>Database Error</title><link rel='stylesheet' href='./css/bootstrap.min.css'></head><body class='bg-light'><div class='container py-5'><div class='card col-md-6 mx-auto shadow-sm'><div class='card-body text-center'><h4 class='text-danger'>Database Connection Required</h4><p class='text-muted'>The application cannot reach the MySQL database. Please verify your connection settings or run the setup tool.</p><a href='db_setup.php' class='btn btn-primary'>Open Database Setup</a></div></div></div></body></html>";
+    echo "<!DOCTYPE html><html><head><title>Database Error</title><link rel='stylesheet' href='./css/bootstrap.min.css'></head><body class='bg-light'><div class='container py-5'><div class='card col-md-6 mx-auto shadow-sm'><div class='card-body text-center'><h4 class='text-danger'>Database Connection Required</h4><p class='text-muted'>The application cannot reach the Cloudflare D1 database. Please verify your CF_API_TOKEN, CF_ACCOUNT_ID, and CF_D1_DATABASE_ID settings or run the setup tool.</p><a href='db_setup.php' class='btn btn-primary'>Open Database Setup</a></div></div></div></body></html>";
     exit;
 }
 

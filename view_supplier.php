@@ -2,8 +2,8 @@
 require_once("DBConnection.php");
 if(isset($_GET['id'])){
     $sup_id = $conn ? $conn->real_escape_string($_GET['id']) : addslashes($_GET['id']);
-    $qry = ($conn && $conn instanceof mysqli) ? @$conn->query("SELECT * FROM `supplier_list` where supplier_id = '{$sup_id}'") : false;
-    if ($qry && $qry instanceof mysqli_result) {
+    $qry = ($conn && $conn instanceof D1Connection) ? @$conn->query("SELECT * FROM `supplier_list` where supplier_id = '{$sup_id}'") : false;
+    if ($qry && $qry instanceof D1Result) {
         $row = $qry->fetch_assoc();
         if (is_array($row)) {
             foreach($row as $k => $v){

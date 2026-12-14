@@ -3,8 +3,8 @@ session_start();
 require_once("DBConnection.php");
 if(isset($_GET['id'])){
     $trans_id = $conn ? $conn->real_escape_string($_GET['id']) : addslashes($_GET['id']);
-    $qry = ($conn && $conn instanceof mysqli) ? @$conn->query("SELECT * FROM `transaction_list` where transaction_id = '{$trans_id}'") : false;
-    if ($qry && $qry instanceof mysqli_result) {
+    $qry = ($conn && $conn instanceof D1Connection) ? @$conn->query("SELECT * FROM `transaction_list` where transaction_id = '{$trans_id}'") : false;
+    if ($qry && $qry instanceof D1Result) {
         $row = $qry->fetch_assoc();
         if (is_array($row)) {
             foreach($row as $k => $v){
@@ -48,8 +48,8 @@ if(isset($_GET['id'])){
             </thead>
             <tbody>
                 <?php 
-                $items = ($conn && $conn instanceof mysqli && isset($transaction_id)) ? @$conn->query("SELECT i.*, p.name as pname,p.product_code FROM `transaction_items` i inner join product_list p on i.product_id = p.product_id where `transaction_id` = '{$transaction_id}'") : false;
-                if ($items && $items instanceof mysqli_result):
+                $items = ($conn && $conn instanceof D1Connection && isset($transaction_id)) ? @$conn->query("SELECT i.*, p.name as pname,p.product_code FROM `transaction_items` i inner join product_list p on i.product_id = p.product_id where `transaction_id` = '{$transaction_id}'") : false;
+                if ($items && $items instanceof D1Result):
                     while($row=$items->fetch_assoc()):
                 ?>
                 <tr>

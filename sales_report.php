@@ -53,17 +53,27 @@ $dto = isset($_GET['date_to']) ? $_GET['date_to'] : date("Y-m-d");
                 if($_SESSION['type'] != 1){
                     $user_where = " and user_id = '{$_SESSION['user_id']}' ";
                 }
-                $user_qry = ($conn && $conn instanceof mysqli) ? @$conn->query("SELECT user_id, fullname FROM user_list where user_id in (SELECT user_id FROM  `transaction_list` where date(date_added) between '{$dfrom}' and '{$dto}' {$user_where}) ") : false;
-                $user_arr = ($user_qry && $user_qry instanceof mysqli_result) ? array_column($user_qry->fetch_all(MYSQLI_ASSOC),'fullname','user_id') : [];
-                $sql = "SELECT * FROM  `transaction_list` where date(date_added) between '{$dfrom}' and '{$dto}' {$user_where}  order by unix_timestamp(date_added) asc";
-                $qry = ($conn && $conn instanceof mysqli) ? @$conn->query($sql) : false;
+                $dfrom_esc = ($conn && $conn instanceof D1Connection) ? $conn->real_escape_string($dfrom) : addslashes($dfrom);
+                $dto_esc = ($conn && $conn instanceof D1Connection) ? $conn->real_escape_string($dto) : addslashes($dto);
+                $user_qry = ($conn && $conn instanceof D1Connection) ? @$conn->query("SELECT user_id, fullname FROM user_list where user_id in (SELECT user_id FROM `transaction_list` where date(date_added) between '{$dfrom_esc}' and '{$dto_esc}' {$user_where}) ") : false;
+                $user_arr = ($user_qry && $user_qry instanceof D1Result) ? array_column($user_qry->fetch_all(1),'fullname','user_id') : [];
+                $item_counts = [];
+                if ($conn && $conn instanceof D1Connection) {
+                    $ic_q = @$conn->query("SELECT transaction_id, count(transaction_id) as `count` FROM `transaction_items` group by transaction_id");
+                    if ($ic_q && $ic_q instanceof D1Result) {
+                        while ($icr = $ic_q->fetch_assoc()) {
+                            $item_counts[$icr['transaction_id']] = intval($icr['count'] ?? 0);
+                        }
+                    }
+                }
+                $sql = "SELECT * FROM `transaction_list` where date(date_added) between '{$dfrom_esc}' and '{$dto_esc}' {$user_where} order by datetime(date_added) asc";
+                $qry = ($conn && $conn instanceof D1Connection) ? @$conn->query($sql) : false;
                 $i = 1;
                 $count_rows = 0;
-                if ($qry && $qry instanceof mysqli_result):
+                if ($qry && $qry instanceof D1Result):
                     $count_rows = $qry->num_rows;
                     while($row = $qry->fetch_assoc()):
-                        $item_q = @$conn->query("SELECT count(transaction_id) as `count` FROM `transaction_items` where transaction_id = '{$row['transaction_id']}' ");
-                        $items = ($item_q && $item_q instanceof mysqli_result) ? ($item_q->fetch_assoc()['count'] ?? 0) : 0;
+                        $items = $item_counts[$row['transaction_id']] ?? 0;
                 ?>
                 <tr>
                     <td class="text-center p-0"><?php echo $i++; ?></td>

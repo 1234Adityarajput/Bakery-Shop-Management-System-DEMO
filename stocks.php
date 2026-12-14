@@ -28,10 +28,10 @@
             </thead>
             <tbody>
                 <?php 
-                $sql = "SELECT s.*,p.name as pname,p.product_code FROM `stock_list` s inner join `product_list` p on s.product_id = p.product_id where p.delete_flag = 0 order by unix_timestamp(s.date_added) desc";
-                $qry = ($conn && $conn instanceof mysqli) ? @$conn->query($sql) : false;
+                $sql = "SELECT s.*,p.name as pname,p.product_code FROM `stock_list` s inner join `product_list` p on s.product_id = p.product_id where p.delete_flag = 0 order by datetime(s.date_added) desc";
+                $qry = ($conn && $conn instanceof D1Connection) ? @$conn->query($sql) : false;
                 $i = 1;
-                if ($qry && $qry instanceof mysqli_result):
+                if ($qry && $qry instanceof D1Result):
                     while($row = $qry->fetch_assoc()):
                 ?>
                 <tr class="<?php echo strtotime(date("Y-m-d")) > strtotime($row['expiry_date']) ? 'bg-danger bg-opacity-50' : '' ?>">

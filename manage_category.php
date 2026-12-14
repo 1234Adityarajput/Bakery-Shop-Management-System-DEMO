@@ -2,8 +2,8 @@
 require_once("DBConnection.php");
 if(isset($_GET['id'])){
     $cat_id = $conn ? $conn->real_escape_string($_GET['id']) : addslashes($_GET['id']);
-    $qry = ($conn && $conn instanceof mysqli) ? @$conn->query("SELECT * FROM `category_list` where category_id = '{$cat_id}'") : false;
-    if ($qry && $qry instanceof mysqli_result) {
+    $qry = ($conn && $conn instanceof D1Connection) ? @$conn->query("SELECT * FROM `category_list` where category_id = '{$cat_id}'") : false;
+    if ($qry && $qry instanceof D1Result) {
         $row = $qry->fetch_array();
         if (is_array($row)) {
             foreach($row as $k => $v){

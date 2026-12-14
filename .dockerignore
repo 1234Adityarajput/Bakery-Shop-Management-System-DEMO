@@ -1,6 +1,8 @@
 .git
 .gitignore
 .dockerignore
+.env
+.env.*
 *.md
 Bakery-Shop-Management-System-main/
 

@@ -27,9 +27,9 @@
             <tbody>
                 <?php 
                 $sql = "SELECT * FROM `user_list` where user_id != 1 order by `fullname` asc";
-                $qry = ($conn && $conn instanceof mysqli) ? @$conn->query($sql) : false;
+                $qry = ($conn && $conn instanceof D1Connection) ? @$conn->query($sql) : false;
                 $i = 1;
-                if ($qry && $qry instanceof mysqli_result):
+                if ($qry && $qry instanceof D1Result):
                     while($row = $qry->fetch_assoc()):
                 ?>
                 <tr>

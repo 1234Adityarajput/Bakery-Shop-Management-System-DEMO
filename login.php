@@ -6,7 +6,7 @@ if(isset($_SESSION['user_id']) && $_SESSION['user_id'] > 0){
 }
 require_once('DBConnection.php');
 $page = isset($_GET['page']) ? $_GET['page'] : 'home';
-$db_connected = ($conn && $db->is_connected());
+$db_connected = ($conn && $db->is_connected() && $conn->ping());
 ?>
 <!DOCTYPE html>
 <html lang="en">

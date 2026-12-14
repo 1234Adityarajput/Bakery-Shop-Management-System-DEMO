@@ -33,9 +33,9 @@
             <tbody>
                 <?php 
                 $sql = "SELECT p.*,c.name as cname FROM `product_list` p inner join `category_list` c on p.category_id = c.category_id where p.delete_flag = 0 order by `name` asc";
-                $qry = ($conn && $conn instanceof mysqli) ? @$conn->query($sql) : false;
+                $qry = ($conn && $conn instanceof D1Connection) ? @$conn->query($sql) : false;
                 $i = 1;
-                if ($qry && $qry instanceof mysqli_result):
+                if ($qry && $qry instanceof D1Result):
                     while($row = $qry->fetch_assoc()):
                 ?>
                 <tr>

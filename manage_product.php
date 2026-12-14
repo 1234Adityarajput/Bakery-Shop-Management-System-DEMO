@@ -2,8 +2,8 @@
 require_once("DBConnection.php");
 if(isset($_GET['id'])){
     $prod_id = $conn ? $conn->real_escape_string($_GET['id']) : addslashes($_GET['id']);
-    $qry = ($conn && $conn instanceof mysqli) ? @$conn->query("SELECT * FROM `product_list` where product_id = '{$prod_id}'") : false;
-    if ($qry && $qry instanceof mysqli_result) {
+    $qry = ($conn && $conn instanceof D1Connection) ? @$conn->query("SELECT * FROM `product_list` where product_id = '{$prod_id}'") : false;
+    if ($qry && $qry instanceof D1Result) {
         $row = $qry->fetch_array();
         if (is_array($row)) {
             foreach($row as $k => $v){
@@ -28,8 +28,8 @@ if(isset($_GET['id'])){
                         <select name="category_id" id="category_id" class="form-select form-select-sm rounded-0 select2" required>
                             <option <?php echo (!isset($category_id)) ? 'selected' : '' ?> disabled>Please Select Here</option>
                             <?php
-                            $cat_qry = ($conn && $conn instanceof mysqli) ? @$conn->query("SELECT * FROM category_list where `status` = 1 and `delete_flag` = 0  order by `name` asc") : false;
-                            if ($cat_qry && $cat_qry instanceof mysqli_result):
+                            $cat_qry = ($conn && $conn instanceof D1Connection) ? @$conn->query("SELECT * FROM category_list where `status` = 1 and `delete_flag` = 0  order by `name` asc") : false;
+                            if ($cat_qry && $cat_qry instanceof D1Result):
                                 while($row= $cat_qry->fetch_assoc()):
                             ?>
                                 <option value="<?php echo $row['category_id'] ?>" <?php echo (isset($category_id) && $category_id == $row['category_id'] ) ? 'selected' : '' ?>><?php echo $row['name'] ?></option>

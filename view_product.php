@@ -2,8 +2,8 @@
 require_once("DBConnection.php");
 if(isset($_GET['id'])){
     $prod_id = $conn ? $conn->real_escape_string($_GET['id']) : addslashes($_GET['id']);
-    $qry = ($conn && $conn instanceof mysqli) ? @$conn->query("SELECT p.*,c.name as cname FROM `product_list` p inner join `category_list` c on p.category_id = c.category_id where p.product_id = '{$prod_id}'") : false;
-    if ($qry && $qry instanceof mysqli_result) {
+    $qry = ($conn && $conn instanceof D1Connection) ? @$conn->query("SELECT p.*,c.name as cname FROM `product_list` p inner join `category_list` c on p.category_id = c.category_id where p.product_id = '{$prod_id}'") : false;
+    if ($qry && $qry instanceof D1Result) {
         $row = $qry->fetch_assoc();
         if (is_array($row)) {
             foreach($row as $k => $v){

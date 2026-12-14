@@ -15,8 +15,8 @@ Options -Indexes
     RewriteCond %{REQUEST_URI} !(.*)/$
     RewriteRule ^(.*)$ https://%{HTTP_HOST}/$1/ [L,R=301]
 
-    # Block direct HTTP access to backups, configuration, shell scripts, and raw SQL dumps
-    <FilesMatch "\.(sql|original|ini|log|sh)$">
+    # Block direct HTTP access to backups, configuration, env files, shell scripts, and raw SQL dumps
+    <FilesMatch "(^\.env|\.(sql|original|ini|log|sh|env))$">
         Require all denied
     </FilesMatch>
 </IfModule>

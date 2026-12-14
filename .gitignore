@@ -11,7 +11,9 @@ Desktop.ini
 vendor/
 node_modules/
 
-# Local logs
+# Local environment & logs
+.env
+.env.*
 *.log
 
 # Nested extracted zip directory

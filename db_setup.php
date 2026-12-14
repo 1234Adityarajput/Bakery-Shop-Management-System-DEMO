@@ -1,6 +1,6 @@
 <?php
 /**
- * 1-Click Aiven Cloud MySQL Database Setup & Health Check Tool
+ * 1-Click Cloudflare D1 Database Setup & Health Check Tool
  * Bakery Shop Management System
  */
 
@@ -8,165 +8,72 @@ session_start();
 error_reporting(E_ALL);
 ini_set('display_errors', 0);
 
-if (function_exists('mysqli_report')) {
-    mysqli_report(MYSQLI_REPORT_OFF);
-}
+require_once(__DIR__ . '/DBConnection.php');
 
-// Helper to get environment or POST values
-function get_db_config() {
-    $db_url = getenv('DATABASE_URL') ?: getenv('MYSQL_URL');
+function get_d1_config() {
     $config = [
-        'host' => 'localhost',
-        'port' => 3306,
-        'user' => 'root',
-        'pass' => '',
-        'name' => 'bsms_db',
-        'ssl'  => false,
+        'account_id'  => trim((string)(getenv('CF_ACCOUNT_ID') ?: '')),
+        'database_id' => trim((string)(getenv('CF_D1_DATABASE_ID') ?: '')),
+        'api_token'   => trim((string)(getenv('CF_API_TOKEN') ?: '')),
     ];
 
-    if (!empty($db_url)) {
-        $parsed = parse_url($db_url);
-        $config['host'] = $parsed['host'] ?? 'localhost';
-        $config['port'] = isset($parsed['port']) ? intval($parsed['port']) : 3306;
-        $config['user'] = isset($parsed['user']) ? urldecode($parsed['user']) : 'root';
-        $config['pass'] = isset($parsed['pass']) ? urldecode($parsed['pass']) : '';
-        $config['name'] = isset($parsed['path']) ? ltrim($parsed['path'], '/') : 'bsms_db';
-        $config['ssl']  = true;
-    } else {
-        $config['host'] = getenv('DB_SERVER') ?: (getenv('DB_HOST') ?: 'localhost');
-        $config['port'] = intval(getenv('DB_PORT') ?: 3306);
-        $config['user'] = getenv('DB_USERNAME') ?: (getenv('DB_USER') ?: 'root');
-        $config['pass'] = getenv('DB_PASSWORD') !== false ? getenv('DB_PASSWORD') : (getenv('DB_PASS') !== false ? getenv('DB_PASS') : '');
-        $config['name'] = getenv('DB_NAME') ?: (getenv('DB_DATABASE') ?: 'bsms_db');
-        
-        $ssl_env = getenv('DB_SSL') ?: getenv('MYSQL_SSL');
-        if ($ssl_env !== false && $ssl_env !== '') {
-            $config['ssl'] = in_array(strtolower((string)$ssl_env), ['true', '1', 'require', 'required', 'yes']);
-        } else {
-            $config['ssl'] = (strpos($config['host'], 'aivencloud.com') !== false || ($config['port'] !== 3306 && $config['port'] > 0)) && $config['host'] !== 'localhost' && $config['host'] !== '127.0.0.1';
+    if (isset($_POST['account_id'])) {
+        $config['account_id']  = trim((string)$_POST['account_id']);
+        $config['database_id'] = trim((string)$_POST['database_id']);
+        $posted_token = trim((string)($_POST['api_token'] ?? ''));
+        if ($posted_token !== '') {
+            $config['api_token'] = $posted_token;
         }
-    }
-
-    // Allow session or POST override for interactive configuration
-    if (isset($_POST['host'])) {
-        $config['host'] = trim($_POST['host']);
-        $config['port'] = intval($_POST['port']);
-        $config['user'] = trim($_POST['user']);
-        $config['pass'] = $_POST['pass'];
-        $config['name'] = trim($_POST['name']);
-        $config['ssl']  = isset($_POST['ssl']);
-        $_SESSION['custom_db_config'] = $config;
-    } elseif (isset($_SESSION['custom_db_config'])) {
-        $config = $_SESSION['custom_db_config'];
+        $_SESSION['custom_d1_config'] = $config;
+    } elseif (isset($_SESSION['custom_d1_config'])) {
+        $config = $_SESSION['custom_d1_config'];
     }
 
     return $config;
 }
 
-$cfg = get_db_config();
+$cfg = get_d1_config();
 $action = $_POST['action'] ?? $_GET['action'] ?? '';
 $message = '';
 $message_type = 'info';
 
-// Database connection factory with SSL
-function get_db_connection($cfg, &$err = null) {
-    if (function_exists('mysqli_report')) {
-        mysqli_report(MYSQLI_REPORT_OFF);
-    }
-
-    $mysqli = mysqli_init();
-    if (!$mysqli) {
-        $err = "mysqli_init failed";
+function get_d1_client($cfg, &$err = null) {
+    if ($cfg['account_id'] === '' || $cfg['database_id'] === '' || $cfg['api_token'] === '') {
+        $err = 'Cloudflare D1 credentials are missing (CF_ACCOUNT_ID, CF_D1_DATABASE_ID, CF_API_TOKEN).';
         return null;
     }
-    $mysqli->options(MYSQLI_OPT_CONNECT_TIMEOUT, 6);
-
-    $flags = 0;
-    if ($cfg['ssl']) {
-        $mysqli->ssl_set(NULL, NULL, NULL, NULL, NULL);
-        if (defined('MYSQLI_OPT_SSL_VERIFY_SERVER_CERT')) {
-            $mysqli->options(MYSQLI_OPT_SSL_VERIFY_SERVER_CERT, false);
-        }
-        $flags |= MYSQLI_CLIENT_SSL;
-    }
-
-    try {
-        $connected = @$mysqli->real_connect(
-            $cfg['host'],
-            $cfg['user'],
-            $cfg['pass'],
-            $cfg['name'],
-            $cfg['port'],
-            null,
-            $flags
-        );
-
-        if (!$connected || $mysqli->connect_errno) {
-            $err = $mysqli->connect_error ?: "Failed to connect to MySQL on {$cfg['host']}:{$cfg['port']}";
-            return null;
-        }
-
-        $mysqli->set_charset("utf8mb4");
-        return $mysqli;
-    } catch (\Throwable $e) {
-        $err = $e->getMessage();
+    $client = new D1Connection($cfg['account_id'], $cfg['database_id'], $cfg['api_token']);
+    if (!$client->ping()) {
+        $err = $client->error ?: 'Failed to connect to Cloudflare D1 API.';
         return null;
     }
+    return $client;
 }
 
 // Handle Import Action
 if ($action === 'import') {
-    $sql_file = __DIR__ . '/database/bsms_db.sql';
+    $sql_file = __DIR__ . '/database/bsms_d1.sql';
     if (!file_exists($sql_file)) {
-        $message = "Database dump file not found at: database/bsms_db.sql";
+        $message = "Database dump file not found at: database/bsms_d1.sql";
         $message_type = "danger";
     } else {
         $conn_err = null;
-        $mysqli = get_db_connection($cfg, $conn_err);
-        if (!$mysqli) {
-            $message = "Cannot import. Database connection failed: " . htmlspecialchars($conn_err);
+        $d1 = get_d1_client($cfg, $conn_err);
+        if (!$d1) {
+            $message = "Cannot import. Cloudflare D1 connection failed: " . htmlspecialchars($conn_err);
             $message_type = "danger";
         } else {
             $sql_content = file_get_contents($sql_file);
-            
-            @$mysqli->query("SET SESSION sql_require_primary_key = 0;");
-            @$mysqli->query("SET FOREIGN_KEY_CHECKS = 0;");
-            @$mysqli->query("SET SQL_MODE = 'NO_AUTO_VALUE_ON_ZERO';");
-            
-            $lines = explode("\n", $sql_content);
-            $clean_sql = "";
-            foreach ($lines as $line) {
-                $trimmed = trim($line);
-                if (empty($trimmed) || str_starts_with($trimmed, '--') || str_starts_with($trimmed, '/*') || str_starts_with($trimmed, '//')) {
-                    continue;
-                }
-                $clean_sql .= $line . "\n";
+            $clean_sql = preg_replace('/^\s*--.*$/m', '', $sql_content);
+            $batch = $d1->execute_batch($clean_sql);
+            if ($batch['success']) {
+                $message = "Import completed! Successfully executed {$batch['statements']} SQL statements in Cloudflare D1.";
+                $message_type = "success";
+            } else {
+                $message = "Import failed: " . htmlspecialchars($batch['error']);
+                $message_type = "danger";
             }
-
-            $statements = preg_split('/;\s*[\r\n]+/', $clean_sql);
-            $success_count = 0;
-            $error_count = 0;
-            $errors = [];
-
-            foreach ($statements as $stmt) {
-                $stmt = trim($stmt);
-                if (!empty($stmt)) {
-                    if (@$mysqli->query($stmt)) {
-                        $success_count++;
-                    } else {
-                        $error_count++;
-                        if (count($errors) < 5) {
-                            $errors[] = $mysqli->error;
-                        }
-                    }
-                }
-            }
-
-            $mysqli->query("SET FOREIGN_KEY_CHECKS = 1;");
-
-            $message = "Import completed! Successfully executed {$success_count} queries." . ($error_count > 0 ? " ({$error_count} warnings/errors bypassed)" : "");
-            $message_type = ($error_count > 0 && $success_count === 0) ? "danger" : "success";
-            $mysqli->close();
+            $d1->close();
         }
     }
 }
@@ -174,31 +81,28 @@ if ($action === 'import') {
 // Handle Create Admin Action
 if ($action === 'create_admin') {
     $conn_err = null;
-    $mysqli = get_db_connection($cfg, $conn_err);
-    if (!$mysqli) {
+    $d1 = get_d1_client($cfg, $conn_err);
+    if (!$d1) {
         $message = "Connection failed: " . htmlspecialchars($conn_err);
         $message_type = "danger";
     } else {
-        $username = 'admin';
         $password = md5('admin123');
-        $fullname = 'Administrator';
-        
-        $chk = @$mysqli->query("SELECT user_id FROM user_list WHERE username = 'admin'");
-        if ($chk && $chk->num_rows > 0) {
-            $mysqli->query("UPDATE user_list SET `password` = '{$password}', `type` = 1, `status` = 1 WHERE username = 'admin'");
-            $message = "Admin user password reset to 'admin123' successfully!";
-            $message_type = "success";
+        $chk = $d1->query("SELECT user_id FROM user_list WHERE username = 'admin'");
+        if ($chk instanceof D1Result && $chk->num_rows > 0) {
+            $upd = $d1->query("UPDATE user_list SET `password` = '{$password}', `type` = 1, `status` = 1 WHERE username = 'admin'");
+            $message = $upd ? "Admin user password reset to 'admin123' successfully!" : ("Failed to reset admin: " . $d1->error);
+            $message_type = $upd ? "success" : "danger";
         } else {
-            $ins = @$mysqli->query("INSERT INTO user_list (fullname, username, password, type, status) VALUES ('{$fullname}', '{$username}', '{$password}', 1, 1)");
+            $ins = $d1->query("INSERT INTO user_list (fullname, username, password, type, status) VALUES ('Administrator', 'admin', '{$password}', 1, 1)");
             if ($ins) {
                 $message = "Admin user ('admin' / 'admin123') created successfully!";
                 $message_type = "success";
             } else {
-                $message = "Failed to create admin user: " . $mysqli->error;
+                $message = "Failed to create admin user: " . htmlspecialchars($d1->error);
                 $message_type = "danger";
             }
         }
-        $mysqli->close();
+        $d1->close();
     }
 }
 
@@ -206,27 +110,26 @@ if ($action === 'create_admin') {
 $health = [
     'connected' => false,
     'error' => null,
-    'version' => 'N/A',
-    'ssl_cipher' => 'None',
+    'engine' => 'Cloudflare D1 (SQLite)',
+    'foreign_keys' => 'Unknown',
     'tables' => [],
     'admin_status' => 'Unknown',
 ];
 
 $test_err = null;
-$check_conn = get_db_connection($cfg, $test_err);
+$check_conn = get_d1_client($cfg, $test_err);
 if ($check_conn) {
     $health['connected'] = true;
-    $health['version'] = $check_conn->server_info;
-    
-    $ssl_res = @$check_conn->query("SHOW STATUS LIKE 'Ssl_cipher'");
-    if ($ssl_res && $row = $ssl_res->fetch_assoc()) {
-        $health['ssl_cipher'] = !empty($row['Value']) ? $row['Value'] : 'Encrypted (SSL Active)';
+
+    $fk_res = $check_conn->query("PRAGMA foreign_keys;");
+    if ($fk_res instanceof D1Result && $fk_row = $fk_res->fetch_assoc()) {
+        $health['foreign_keys'] = (!empty($fk_row['foreign_keys']) && intval($fk_row['foreign_keys']) === 1) ? 'Enabled (ON)' : 'Disabled';
     }
 
     $req_tables = ['category_list', 'product_list', 'stock_list', 'transaction_items', 'transaction_list', 'user_list'];
     foreach ($req_tables as $tbl) {
-        $res = @$check_conn->query("SELECT COUNT(*) as cnt FROM `{$tbl}`");
-        if ($res && $row = $res->fetch_assoc()) {
+        $res = $check_conn->query("SELECT COUNT(*) as cnt FROM `{$tbl}`");
+        if ($res instanceof D1Result && $row = $res->fetch_assoc()) {
             $health['tables'][$tbl] = [
                 'exists' => true,
                 'count' => intval($row['cnt'])
@@ -239,8 +142,8 @@ if ($check_conn) {
         }
     }
 
-    $adm_res = @$check_conn->query("SELECT user_id, username FROM user_list WHERE username = 'admin' LIMIT 1");
-    if ($adm_res && $adm_res->num_rows > 0) {
+    $adm_res = $check_conn->query("SELECT user_id, username FROM user_list WHERE username = 'admin' LIMIT 1");
+    if ($adm_res instanceof D1Result && $adm_res->num_rows > 0) {
         $health['admin_status'] = 'Found (admin / admin123)';
     } else {
         $health['admin_status'] = 'Missing';
@@ -256,7 +159,7 @@ if ($check_conn) {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Aiven MySQL Database Setup & Health Check | Bakery Shop</title>
+    <title>Cloudflare D1 Database Setup & Health Check | Bakery Shop</title>
     <link rel="stylesheet" href="./css/bootstrap.min.css">
     <link rel="stylesheet" href="./Font-Awesome-master/css/all.min.css">
     <style>
@@ -282,9 +185,9 @@ if ($check_conn) {
         }
         .form-control:focus {
             background-color: #0f172a;
-            border-color: #38bdf8;
+            border-color: #f97316;
             color: #ffffff;
-            box-shadow: 0 0 0 0.25rem rgba(56, 189, 248, 0.25);
+            box-shadow: 0 0 0 0.25rem rgba(249, 115, 22, 0.25);
         }
         .badge-success { background-color: #10b981; }
         .badge-danger { background-color: #ef4444; }
@@ -297,16 +200,15 @@ if ($check_conn) {
         .nav-brand-title {
             font-size: 1.25rem;
             font-weight: 700;
-            color: #38bdf8;
+            color: #fb923c;
         }
     </style>
 </head>
 <body class="py-4">
     <div class="container">
-        <!-- Header -->
         <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 pb-2 border-bottom border-secondary">
             <div>
-                <span class="nav-brand-title"><i class="fa fa-database me-2"></i>Aiven Cloud MySQL & Render Setup Tool</span>
+                <span class="nav-brand-title"><i class="fa fa-cloud me-2"></i>Cloudflare D1 & Render Setup Tool</span>
                 <p class="text-secondary small mb-0">Bakery Shop Management System</p>
             </div>
             <div class="mt-2 mt-md-0">
@@ -323,9 +225,7 @@ if ($check_conn) {
         <?php endif; ?>
 
         <div class="row g-4">
-            <!-- Left Column: Health Check & Table Status -->
             <div class="col-lg-7">
-                <!-- Health Card -->
                 <div class="card shadow-sm mb-4">
                     <div class="card-header d-flex justify-content-between align-items-center py-3">
                         <h5 class="mb-0 text-light"><i class="fa fa-heartbeat me-2 text-danger"></i>Connection Health Check</h5>
@@ -338,28 +238,20 @@ if ($check_conn) {
                     <div class="card-body">
                         <div class="row g-3">
                             <div class="col-sm-6">
-                                <small class="text-secondary d-block">Host / Server</small>
-                                <span class="fw-bold"><?php echo htmlspecialchars($cfg['host']); ?></span>
-                            </div>
-                            <div class="col-sm-3">
-                                <small class="text-secondary d-block">Port</small>
-                                <span class="fw-bold"><?php echo htmlspecialchars((string)$cfg['port']); ?></span>
-                            </div>
-                            <div class="col-sm-3">
-                                <small class="text-secondary d-block">Database</small>
-                                <span class="fw-bold text-info"><?php echo htmlspecialchars($cfg['name']); ?></span>
+                                <small class="text-secondary d-block">Cloudflare Account ID</small>
+                                <span class="fw-bold font-monospace small"><?php echo htmlspecialchars($cfg['account_id'] ?: 'Not Set'); ?></span>
                             </div>
                             <div class="col-sm-6">
-                                <small class="text-secondary d-block">MySQL Server Version</small>
-                                <span class="fw-bold"><?php echo htmlspecialchars($health['version']); ?></span>
+                                <small class="text-secondary d-block">D1 Database ID</small>
+                                <span class="fw-bold font-monospace small text-info"><?php echo htmlspecialchars($cfg['database_id'] ?: 'Not Set'); ?></span>
                             </div>
                             <div class="col-sm-6">
-                                <small class="text-secondary d-block">SSL Encryption Status</small>
-                                <?php if ($cfg['ssl']): ?>
-                                    <span class="badge badge-info"><i class="fa fa-lock me-1"></i> SSL Enforced (<?php echo htmlspecialchars($health['ssl_cipher']); ?>)</span>
-                                <?php else: ?>
-                                    <span class="badge badge-warning">Plain (SSL Disabled)</span>
-                                <?php endif; ?>
+                                <small class="text-secondary d-block">Database Engine</small>
+                                <span class="fw-bold"><?php echo htmlspecialchars($health['engine']); ?></span>
+                            </div>
+                            <div class="col-sm-6">
+                                <small class="text-secondary d-block">Transport & Foreign Keys</small>
+                                <span class="badge badge-info"><i class="fa fa-lock me-1"></i> HTTPS API / FK: <?php echo htmlspecialchars($health['foreign_keys']); ?></span>
                             </div>
                             <?php if (!$health['connected']): ?>
                             <div class="col-12">
@@ -372,11 +264,10 @@ if ($check_conn) {
                     </div>
                 </div>
 
-                <!-- Database Tables & Records Card -->
                 <div class="card shadow-sm mb-4">
                     <div class="card-header d-flex justify-content-between align-items-center py-3">
                         <h5 class="mb-0 text-light"><i class="fa fa-table me-2 text-primary"></i>Database Tables Verification</h5>
-                        <form method="POST" class="d-inline" onsubmit="return confirm('Execute 1-Click database import from database/bsms_db.sql?');">
+                        <form method="POST" class="d-inline" onsubmit="return confirm('Execute 1-Click Cloudflare D1 database import from database/bsms_d1.sql?');">
                             <input type="hidden" name="action" value="import">
                             <button type="submit" class="btn btn-primary btn-sm px-3" <?php echo !$health['connected'] ? 'disabled' : ''; ?>>
                                 <i class="fa fa-file-import me-1"></i> 1-Click Import DB
@@ -412,7 +303,7 @@ if ($check_conn) {
                                         <?php endforeach; ?>
                                     <?php else: ?>
                                         <tr>
-                                            <td colspan="3" class="text-center py-3 text-secondary">Connect database to view table status</td>
+                                            <td colspan="3" class="text-center py-3 text-secondary">Connect Cloudflare D1 to view table status</td>
                                         </tr>
                                     <?php endif; ?>
                                 </tbody>
@@ -431,9 +322,7 @@ if ($check_conn) {
                 </div>
             </div>
 
-            <!-- Right Column: Settings & Quick Login -->
             <div class="col-lg-5">
-                <!-- Quick Credentials / Go To Login -->
                 <div class="card shadow-sm mb-4 border-info">
                     <div class="card-header bg-transparent border-info py-3">
                         <h5 class="mb-0 text-info"><i class="fa fa-key me-2"></i>Default Credentials</h5>
@@ -456,40 +345,23 @@ if ($check_conn) {
                     </div>
                 </div>
 
-                <!-- Database Configuration / Override Form -->
                 <div class="card shadow-sm">
                     <div class="card-header py-3">
-                        <h5 class="mb-0 text-light"><i class="fa fa-sliders-h me-2 text-warning"></i>Connection Parameters</h5>
+                        <h5 class="mb-0 text-light"><i class="fa fa-sliders-h me-2 text-warning"></i>Cloudflare D1 Parameters</h5>
                     </div>
                     <div class="card-body">
                         <form method="POST">
                             <div class="mb-2">
-                                <label class="form-label small text-secondary mb-1">DB Server (Host)</label>
-                                <input type="text" name="host" class="form-control form-control-sm" value="<?php echo htmlspecialchars($cfg['host']); ?>" required>
-                            </div>
-                            <div class="row g-2 mb-2">
-                                <div class="col-6">
-                                    <label class="form-label small text-secondary mb-1">Port</label>
-                                    <input type="number" name="port" class="form-control form-control-sm" value="<?php echo htmlspecialchars((string)$cfg['port']); ?>" required>
-                                </div>
-                                <div class="col-6">
-                                    <label class="form-label small text-secondary mb-1">Database Name</label>
-                                    <input type="text" name="name" class="form-control form-control-sm" value="<?php echo htmlspecialchars($cfg['name']); ?>" required>
-                                </div>
+                                <label class="form-label small text-secondary mb-1">CF_ACCOUNT_ID</label>
+                                <input type="text" name="account_id" class="form-control form-control-sm font-monospace" value="<?php echo htmlspecialchars($cfg['account_id']); ?>" required>
                             </div>
                             <div class="mb-2">
-                                <label class="form-label small text-secondary mb-1">Username</label>
-                                <input type="text" name="user" class="form-control form-control-sm" value="<?php echo htmlspecialchars($cfg['user']); ?>" required>
+                                <label class="form-label small text-secondary mb-1">CF_D1_DATABASE_ID</label>
+                                <input type="text" name="database_id" class="form-control form-control-sm font-monospace" value="<?php echo htmlspecialchars($cfg['database_id']); ?>" required>
                             </div>
                             <div class="mb-3">
-                                <label class="form-label small text-secondary mb-1">Password</label>
-                                <input type="password" name="pass" class="form-control form-control-sm" value="<?php echo htmlspecialchars($cfg['pass']); ?>" placeholder="Enter password">
-                            </div>
-                            <div class="form-check mb-3">
-                                <input class="form-check-input" type="checkbox" name="ssl" id="sslCheck" <?php echo $cfg['ssl'] ? 'checked' : ''; ?>>
-                                <label class="form-check-label small" for="sslCheck">
-                                    Enable SSL Encryption (Required for Aiven)
-                                </label>
+                                <label class="form-label small text-secondary mb-1">CF_API_TOKEN</label>
+                                <input type="password" name="api_token" class="form-control form-control-sm font-monospace" value="" placeholder="<?php echo $cfg['api_token'] !== '' ? 'Token configured (leave blank to keep)' : 'Enter CF_API_TOKEN'; ?>">
                             </div>
                             <button type="submit" class="btn btn-outline-primary btn-sm w-100">
                                 <i class="fa fa-sync-alt me-1"></i> Update & Test Connection

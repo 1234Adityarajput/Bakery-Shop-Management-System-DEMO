@@ -1,7 +1,7 @@
 <?php
 require_once("DBConnection.php");
-$qry = ($conn && $conn instanceof mysqli) ? @$conn->query("SELECT * FROM `user_list` where user_id = '{$_SESSION['user_id']}'") : false;
-if ($qry && $qry instanceof mysqli_result) {
+$qry = ($conn && $conn instanceof D1Connection) ? @$conn->query("SELECT * FROM `user_list` where user_id = '{$_SESSION['user_id']}'") : false;
+if ($qry && $qry instanceof D1Result) {
     $row = $qry->fetch_array();
     if (is_array($row)) {
         foreach($row as $k => $v){

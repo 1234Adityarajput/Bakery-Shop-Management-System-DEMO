@@ -14,25 +14,22 @@ Class Actions extends DBConnection{
         $resp = [];
         if (!$this->db || !$this->is_connected()) {
             $resp['status'] = "failed";
-            $err_msg = $this->get_error() ?: "Cannot connect to MySQL server";
+            $err_msg = $this->get_error() ?: "Cannot connect to Cloudflare D1 database";
             $resp['msg'] = "Database is not connected ({$err_msg}). Please check connection settings in db_setup.php.";
             return json_encode($resp);
         }
-
-        // Auto-import database tables if missing
-        $this->auto_import_db();
 
         $username = $this->db->real_escape_string($username ?? '');
         $password = $password ?? '';
         $sql = "SELECT * FROM user_list where username = '{$username}' and `password` = '".md5($password)."' ";
         $qry = @$this->db->query($sql);
-        if(!$qry || !($qry instanceof mysqli_result)){
-            // Immediate fallback: force create tables and retry query
-            $this->create_tables_direct();
+        if(!$qry || !($qry instanceof D1Result)){
+            // Auto-import schema & seed data if tables are missing, then retry query
+            $this->auto_import_db();
             $qry = @$this->db->query($sql);
         }
 
-        if(!$qry || !($qry instanceof mysqli_result)){
+        if(!$qry || !($qry instanceof D1Result)){
             $resp['status'] = "failed";
             $resp['msg'] = "Database error: " . ($this->db->error ?: "Query failed.");
         }else if($qry->num_rows == 0){
@@ -84,8 +81,10 @@ Class Actions extends DBConnection{
             $data = "(".implode(',',$cols).") VALUES (".implode(',',$values).")";
         }
         
-        $chk_q = @$this->db->query("SELECT count(user_id) as `count` FROM user_list where `username` = '{$username}' ".($id > 0 ? " and user_id != '{$id}' " : ""));
-        $check = ($chk_q && $chk_q instanceof mysqli_result) ? ($chk_q->fetch_array()['count'] ?? 0) : 0;
+        $username_esc = $this->db ? $this->db->real_escape_string($username ?? '') : addslashes(trim($username ?? ''));
+        $id_int = intval($id ?? 0);
+        $chk_q = @$this->db->query("SELECT count(user_id) as `count` FROM user_list where `username` = '{$username_esc}' ".($id_int > 0 ? " and user_id != '{$id_int}' " : ""));
+        $check = ($chk_q && $chk_q instanceof D1Result) ? ($chk_q->fetch_array()['count'] ?? 0) : 0;
         if($check > 0){
             $resp['status'] = 'failed';
             $resp['msg'] = "Username already exists.";
@@ -182,10 +181,14 @@ Class Actions extends DBConnection{
         if(empty($id)){
             $sql = "INSERT INTO `category_list` ({$cols_join}) VALUES ($vals_join)";
         }else{
+            if(!empty($data)) $data .= ", ";
+            $data .= "`date_updated` = CURRENT_TIMESTAMP";
             $sql = "UPDATE `category_list` set {$data} where category_id = '{$id}'";
         }
-        $chk_q = @$this->db->query("SELECT COUNT(category_id) as count from `category_list` where `name` = '{$name}' ".($id > 0 ? " and category_id != '{$id}'" : ""));
-        $check = ($chk_q && $chk_q instanceof mysqli_result) ? ($chk_q->fetch_array()['count'] ?? 0) : 0;
+        $name_esc = $this->db ? $this->db->real_escape_string(trim($name ?? '')) : addslashes(trim($name ?? ''));
+        $id_int = intval($id ?? 0);
+        $chk_q = @$this->db->query("SELECT COUNT(category_id) as count from `category_list` where `name` = '{$name_esc}' ".($id_int > 0 ? " and category_id != '{$id_int}'" : ""));
+        $check = ($chk_q && $chk_q instanceof D1Result) ? ($chk_q->fetch_array()['count'] ?? 0) : 0;
         if($check > 0){
             $resp['status'] ='failed';
             $resp['msg'] = 'Category already exists.';
@@ -244,13 +247,18 @@ Class Actions extends DBConnection{
         if(empty($id)){
             $sql = "INSERT INTO `product_list` ({$cols_join}) VALUES ($vals_join)";
         }else{
+            if(!empty($data)) $data .= ", ";
+            $data .= "`date_updated` = CURRENT_TIMESTAMP";
             $sql = "UPDATE `product_list` set {$data} where product_id = '{$id}'";
         }
-        $chk1 = @$this->db->query("SELECT COUNT(product_id) as count from `product_list` where `product_code` = '{$product_code}' and delete_flag = 0 ".($id > 0 ? " and product_id != '{$id}'" : ""));
-        $check = ($chk1 && $chk1 instanceof mysqli_result) ? ($chk1->fetch_array()['count'] ?? 0) : 0;
+        $pcode_esc = $this->db ? $this->db->real_escape_string(trim($product_code ?? '')) : addslashes(trim($product_code ?? ''));
+        $name_esc = $this->db ? $this->db->real_escape_string(trim($name ?? '')) : addslashes(trim($name ?? ''));
+        $id_int = intval($id ?? 0);
+        $chk1 = @$this->db->query("SELECT COUNT(product_id) as count from `product_list` where `product_code` = '{$pcode_esc}' and delete_flag = 0 ".($id_int > 0 ? " and product_id != '{$id_int}'" : ""));
+        $check = ($chk1 && $chk1 instanceof D1Result) ? ($chk1->fetch_array()['count'] ?? 0) : 0;
 
-        $chk2 = @$this->db->query("SELECT COUNT(product_id) as count from `product_list` where `name` = '{$name}' and delete_flag = 0 ".($id > 0 ? " and product_id != '{$id}'" : ""));
-        $check2 = ($chk2 && $chk2 instanceof mysqli_result) ? ($chk2->fetch_array()['count'] ?? 0) : 0;
+        $chk2 = @$this->db->query("SELECT COUNT(product_id) as count from `product_list` where `name` = '{$name_esc}' and delete_flag = 0 ".($id_int > 0 ? " and product_id != '{$id_int}'" : ""));
+        $check2 = ($chk2 && $chk2 instanceof D1Result) ? ($chk2->fetch_array()['count'] ?? 0) : 0;
 
         if($check > 0){
             $resp['status'] ='failed';
@@ -355,7 +363,7 @@ Class Actions extends DBConnection{
         while(true){
             $i++;
             $chk_q = @$this->db->query("SELECT count(transaction_id) `count` FROM `transaction_list` where receipt_no = '{$receipt_no}' ");
-            $chk = ($chk_q && $chk_q instanceof mysqli_result) ? ($chk_q->fetch_array()['count'] ?? 0) : 0;
+            $chk = ($chk_q && $chk_q instanceof D1Result) ? ($chk_q->fetch_array()['count'] ?? 0) : 0;
             if($chk > 0){
                 $receipt_no = time().$i;
             }else{
@@ -383,7 +391,7 @@ Class Actions extends DBConnection{
         if(empty($id)){
             $sql = "INSERT INTO `transaction_list` ({$cols_join}) VALUES ($vals_join)";
         }else{
-            $sql = "UPDATE `transaction_list` set {$data} where stock_id = '{$id}'";
+            $sql = "UPDATE `transaction_list` set {$data} where transaction_id = '{$id}'";
         }
         
         @$save = $this->db->query($sql);
